@@ -64,6 +64,11 @@ constexpr uint32_t kDepthCs = 0xd2efdab0;       // CS_UpscalingDepthTranslation
 constexpr uint32_t kVelocityCs = 0x5469503e;    // CS_UpscalingVelocityTranslate
 constexpr uint32_t kLumaCs = 0xaa8d773e;        // FSR 2 luminance pyramid (t0 = render-size colour)
 constexpr uint32_t kAccumulateCs = 0x226d3330;  // FSR 2 accumulate (u0 = output-size image)
+// The same pass when the game's FSR 2 sharpness is 0 (no RCAS afterwards): a variant with a third
+// output, u2 = the output-size image the post chain reads (u0/u1 are FSR's own history). Seen on a
+// Radeon with sharpness 0 (3 UAVs: u0 rgba16f, u1 r11g11b10f, u2 r11g11b10f).
+constexpr uint32_t kAccumulateNoRcasCs = 0xfda0b956;
+uint32_t g_accumulateOutReg = 0;  // which UAV register of the accumulate pass is its output
 constexpr uint32_t kFinalPs = 0x9d1f6421;       // the scene + HUD texture -> back buffer
 constexpr int kToggleHotkey = VK_F9;
 
@@ -1370,7 +1375,7 @@ void RtDestroy(device* dev) {
 bool OnAccumulate(command_list* cl, ListState& s) {
     device* dev = cl->get_device();
     const Chain& c = s.chain;
-    const resource output = ComputeView(dev, s.compute, 0, true);
+    const resource output = ComputeView(dev, s.compute, g_accumulateOutReg, true);
     if (!c.depth.handle || !c.motion.handle || !c.color.handle || !output.handle) {
         Fail("FSR 2 inputs not found (depth, motion, colour or output): FSR 2 kept");
         return false;
@@ -1776,7 +1781,9 @@ bool UpscalerOnDispatch(command_list* cl) {
         case kVelocityCs: s->chain.motion = ComputeView(cl->get_device(), s->compute, 0, true); return false;
         case kDepthCs: s->chain.depth = ComputeView(cl->get_device(), s->compute, 0, true); return false;
         case kLumaCs: s->chain.color = ComputeView(cl->get_device(), s->compute, 0, false); return false;
-        case kAccumulateCs: {
+        case kAccumulateCs:
+        case kAccumulateNoRcasCs: {
+            g_accumulateOutReg = id == kAccumulateNoRcasCs ? 2 : 0;
             if (SecondaryView(cl, *s)) {  // e.g. the biosensor scope's picture: the game's FSR 2 does it
                 s->chain = Chain();
                 return false;

@@ -304,6 +304,15 @@ bool FindView(resource_view v, ViewInfo* out) {
     return true;
 }
 
+// The game's compute and draw calls go to the upscaler (true: replaced, so not run).
+bool OnDispatch(command_list* cl, uint32_t, uint32_t, uint32_t) {
+    return rd::UpscalerOnDispatch(cl);
+}
+
+bool OnDraw(command_list* cl, uint32_t vertices, uint32_t instances, uint32_t, uint32_t) {
+    return rd::UpscalerOnDraw(cl, vertices, instances);
+}
+
 void OnPresent(command_queue*, swapchain* sc, const rect*, const rect*, uint32_t, const rect*) {
     rd::UpscalerPresent(sc);
 }
@@ -363,6 +372,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
             reshade::register_event<reshade::addon_event::destroy_resource_view>(&OnDestroyView);
             reshade::register_event<reshade::addon_event::init_pipeline>(&OnInitPipeline);
             reshade::register_event<reshade::addon_event::destroy_pipeline>(&OnDestroyPipeline);
+            reshade::register_event<reshade::addon_event::dispatch>(&OnDispatch);
+            reshade::register_event<reshade::addon_event::draw>(&OnDraw);
             reshade::register_event<reshade::addon_event::present>(&OnPresent);
             reshade::register_overlay(RD_PRODUCT, &DrawOverlay);
             rd::UpscalerInit();
